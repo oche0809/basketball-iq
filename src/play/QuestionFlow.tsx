@@ -132,6 +132,7 @@ export function QuestionFlow({ question: q, answer, onChange, linkTo, finish, no
             <Court3D
               scene={scene3d}
               caption={caption}
+              angles={!stage}
               onFail={() => {
                 setUse3d(false)
                 setFailed3d(true)

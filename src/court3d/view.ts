@@ -13,6 +13,14 @@ export type Spot = { id: string; point: Point }
 export type Scene3D = { court: Court; range: { from: number; to: number }; playKey: string; trails: Trail[]; spots: Spot[]; frameSpots: Point[] }
 
 const HOME = { theta: 0, phi: 0.68, zoom: 1 }
+// 見る向き。theta：左右に回る角度、phi：高さ（0に近いほど真上）
+export const ANGLES = {
+  front: { theta: 0, phi: 0.68 },
+  back: { theta: Math.PI, phi: 0.68 },
+  side: { theta: Math.PI / 2, phi: 0.68 },
+  top: { theta: 0, phi: 0.1 },
+} as const
+export type AngleName = keyof typeof ANGLES
 // 小さい画面でも見分けられるように、人形とボールは実物より大きく描く
 const FIGURE_SCALE = 1.15
 const BALL_SCALE = 1.4
@@ -40,6 +48,7 @@ export class View {
   private orbit = { ...HOME }
   private target = new T.Vector3()
   private fit: T.Vector3[] = [] // 画面に必ず入れる点
+  private fitAngle: { theta: number; phi: number } = { theta: HOME.theta, phi: HOME.phi } // 距離を決める時の向き
   private resizer: ResizeObserver | null = null
   private raf = 0
   private playKey = ''
@@ -97,7 +106,14 @@ export class View {
   }
 
   resetView() {
-    this.orbit = { ...HOME }
+    this.setAngle('front')
+  }
+
+  // 決まった向きから見る（問題の範囲がすべて入る距離に直す）
+  setAngle(name: AngleName) {
+    const a = ANGLES[name]
+    this.fitAngle = { ...a }
+    this.orbit = { ...a, zoom: 1 }
     this.render()
   }
 
@@ -109,6 +125,7 @@ export class View {
       this.playKey = '' // 作り直したら、必ず最初から描き直す
       this.clear()
       this.orbit = { ...HOME }
+      this.fitAngle = { theta: HOME.theta, phi: HOME.phi }
       addBackdrop(this.scene)
       addCourt(this.scene, !!court.show_middle_line)
       this.ball = makeBall(this.scene)
@@ -179,18 +196,18 @@ export class View {
     this.fit.push(new T.Vector3(0, 3.9, 1.2)) // バックボードの上
   }
 
-  // 正面から見て、fit の点がすべて入る距離
+  // fitAngle の向きから見て、fit の点がすべて入る距離
   private distance() {
     const half = Math.tan((this.camera.fov * Math.PI) / 360)
-    const sin = Math.sin(HOME.phi)
-    const cos = Math.cos(HOME.phi)
+    const { theta, phi } = this.fitAngle
+    const [sp, cp, st, ct] = [Math.sin(phi), Math.cos(phi), Math.sin(theta), Math.cos(theta)]
     let d = 5
     for (const p of this.fit) {
-      const y = p.y - this.target.y
-      const z = p.z - this.target.z
-      const up = y * sin - z * cos
-      const toward = y * cos + z * sin // カメラに近い向きの分
-      d = Math.max(d, Math.abs(p.x) / (half * this.camera.aspect) + toward, Math.abs(up) / half + toward)
+      const [x, y, z] = [p.x - this.target.x, p.y - this.target.y, p.z - this.target.z]
+      const right = x * ct - z * st
+      const up = -x * cp * st + y * sp - z * cp * ct
+      const toward = x * sp * st + y * cp + z * sp * ct // カメラに近い向きの分
+      d = Math.max(d, Math.abs(right) / (half * this.camera.aspect) + toward, Math.abs(up) / half + toward)
     }
     return d * 1.02
   }

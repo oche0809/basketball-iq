@@ -27,10 +27,18 @@ test.describe('3Dのコート', () => {
   test('解説では最初から最後まで再生でき、「もう一度見る」で見直せる。開始時は静止', async ({ page }) => {
     await openApp(page, `#/play/q/${ID}`)
     await page.getByRole('group', { name: 'コート図の表示' }).getByRole('button', { name: '3D' }).click()
+    await expect(page.getByRole('group', { name: '見る向き' })).toHaveCount(0)
     for (let i = 0; i < 8 && (await page.locator('section[aria-labelledby^=stage-]').count()); i++) {
       await answerStage(page, 0)
       await page.getByRole('button', { name: /次へ|解説を見る/ }).click()
     }
+    // 解説では見る向きを選べる。段階の途中では出ない
+    const angles = page.getByRole('group', { name: '見る向き' })
+    await expect(angles.getByRole('button', { name: '正面' })).toHaveAttribute('aria-pressed', 'true')
+    await angles.getByRole('button', { name: '真上' }).click()
+    await expect(angles.getByRole('button', { name: '真上' })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: '正面に戻す' }).click()
+    await expect(angles.getByRole('button', { name: '正面' })).toHaveAttribute('aria-pressed', 'true')
     const replay = page.getByRole('button', { name: 'もう一度見る' })
     await expect(page.getByText(/^最後まで（動き \d+\/\d+）$/)).toBeVisible()
     await expect(replay).toBeVisible()
