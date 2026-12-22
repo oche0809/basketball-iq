@@ -70,16 +70,21 @@ export function stepForMoment(q: Question, moment: CourtMoment): number {
   return total
 }
 
-// 段階ごとのコートの状態。矢印は「前の段階の場面から、この段階の場面まで」に起きた動き
-export function getCourtState(q: Question, moment: CourtMoment): CourtState | null {
-  if (!q.court) return null
-  const step = stepForMoment(q, moment)
+// その段階で見せる動きの範囲。「前の段階の場面から、この段階の場面まで」（2Dの矢印と3Dの再生で共通）
+export function playRange(q: Question, moment: CourtMoment): { from: number; to: number } {
+  const to = stepForMoment(q, moment)
   const ids = q.stages.map((s) => s.id)
   const idx = ids.indexOf(moment)
   let prevStep = 0
   if (moment === 'end') prevStep = stepForMoment(q, ids[ids.length - 1])
   else if (idx > 0) prevStep = stepForMoment(q, ids[idx - 1])
   // 前の段階と同じ場面なら、その場面に入るまでの直前の動きを見せる
-  const trailsFrom = prevStep < step ? prevStep : Math.max(0, step - 1)
-  return courtStateAt(q.court, step, trailsFrom)
+  return { from: prevStep < to ? prevStep : Math.max(0, to - 1), to }
+}
+
+// 段階ごとのコートの状態
+export function getCourtState(q: Question, moment: CourtMoment): CourtState | null {
+  if (!q.court) return null
+  const { from, to } = playRange(q, moment)
+  return courtStateAt(q.court, to, from)
 }

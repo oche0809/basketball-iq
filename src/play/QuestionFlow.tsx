@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Court } from '../court/Court.tsx'
+import { playbackRange } from '../court/motion.ts'
 import { getCourtState } from '../court/state.ts'
+import { Court3D } from '../court3d/Court3D.tsx'
+import { loadCourtView, saveCourtView } from '../storage/viewStore.ts'
 import type { DecisionOption, Question, ReasonStage, Stage } from '../types/content.ts'
 import { type QuestionAnswer, answerStage, isStageAnswered, toggleReason } from './answer.ts'
 import { DIAGNOSIS_LABELS, FIT_LABELS, QUALITY_LABELS, RECOGNITION_LABELS, diagnose, evaluateReasons, findOption } from './evaluate.ts'
@@ -46,6 +49,37 @@ export function QuestionFlow({ question: q, answer, onChange, linkTo, finish, no
   const decision = findOption(q.stages.find((s) => s.kind === 'DECISION')?.options ?? [], answer.decision)
   const spotStage = q.stages.find((s): s is Extract<Stage, { kind: 'DECISION' }> => s.kind === 'DECISION' && !!s.spot)
   const showSpots = !!spotStage && (stage?.kind === 'DECISION' || !stage)
+  const spots = useMemo(
+    () => (showSpots && spotStage ? spotStage.options.map((o) => ({ id: o.id, point: o.spot! })) : undefined),
+    [showSpots, spotStage],
+  )
+
+  // 2D／3D の選択は、このタブを閉じるまで次の問題でも使う
+  const [use3d, setUse3d] = useState(() => loadCourtView() === '3d')
+  const [failed3d, setFailed3d] = useState(false)
+  const chooseView = (on: boolean) => {
+    setUse3d(on)
+    setFailed3d(false)
+    saveCourtView(on ? '3d' : '2d')
+  }
+  const caption = !hasMotion
+    ? '動きのない場面です'
+    : showStart
+      ? '開始時の配置'
+      : `${stage ? `${STAGE_NAMES[stage.kind]}の場面` : '最後まで'}（動き ${courtState?.step ?? 0}/${q.court?.steps.length ?? 0}）`
+  const scene3d = useMemo(() => {
+    if (!q.court || !courtState) return null
+    // 再生は、2Dの矢印と同じ範囲（段階の場面より先は見せない）。解説だけ最初から最後まで
+    const range = showStart ? { from: 0, to: 0 } : playbackRange(q, moment)
+    return {
+      court: q.court,
+      range,
+      playKey: `${q.id}:${moment}:${showStart}`,
+      trails: courtState.trails,
+      spots: spots ?? [],
+      frameSpots: spotStage?.options.map((o) => o.spot!) ?? [],
+    }
+  }, [q, moment, showStart, courtState, spots, spotStage])
 
   const answered = stage ? isStageAnswered(stage, answer) : true
   const sel = stage ? (pending[stage.id] ?? []) : []
@@ -79,19 +113,37 @@ export function QuestionFlow({ question: q, answer, onChange, linkTo, finish, no
       <div className="mt-2 flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start">
         <div className="flex flex-col gap-2 md:sticky md:top-16">
           {q.court?.hud && <HudBar hud={q.court.hud} />}
-          {q.court ? (
+          {q.court && (
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="コート図の表示">
+              <button type="button" aria-pressed={!use3d} onClick={() => chooseView(false)} className={toggleCls(!use3d)}>
+                2D
+              </button>
+              <button type="button" aria-pressed={use3d} onClick={() => chooseView(true)} className={toggleCls(use3d)}>
+                3D
+              </button>
+            </div>
+          )}
+          {failed3d && (
+            <p className="text-sm text-[var(--muted)]" role="status">
+              この端末では3Dを表示できないため、2Dで表示しています。
+            </p>
+          )}
+          {q.court && use3d && scene3d ? (
+            <Court3D
+              scene={scene3d}
+              caption={caption}
+              onFail={() => {
+                setUse3d(false)
+                setFailed3d(true)
+              }}
+            />
+          ) : q.court ? (
             <Court
               court={q.court}
               state={courtState}
               compact
-              spots={showSpots && spotStage ? spotStage.options.map((o) => ({ id: o.id, point: o.spot! })) : undefined}
-              caption={
-                !hasMotion
-                  ? '動きのない場面です'
-                  : showStart
-                    ? '開始時の配置'
-                    : `${stage ? `${STAGE_NAMES[stage.kind]}の場面` : '最後まで'}（動き ${courtState?.step ?? 0}/${q.court.steps.length}）`
-              }
+              spots={spots}
+              caption={caption}
             />
           ) : (
             <p className="card text-base text-[var(--muted)]">この問題のコート図は準備中です。</p>

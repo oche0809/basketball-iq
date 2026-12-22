@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { buildContent } from '../src/content/load.ts'
+import { frameAt } from '../src/court/motion.ts'
+import { posesFor, toWorld } from '../src/court3d/pose.ts'
+import type { Court } from '../src/types/content.ts'
+import { readRawContent } from '../scripts/read-data.ts'
+
+const court: Court = {
+  court: 'half',
+  you: 'O1',
+  ball: 'O1',
+  players: [
+    { id: 'O1', label: '1', team: 'offense', start: { x: 20, y: 60 } },
+    { id: 'O2', label: '2', team: 'offense', start: { x: 80, y: 60 } },
+    { id: 'D1', label: '1', team: 'defense', start: { x: 20, y: 40 } },
+  ],
+  steps: [{ text: '', actions: [{ type: 'screen', player: 'O2', to: { x: 30, y: 55 } }] }],
+}
+const at = (step: number) => posesFor(court, frameAt(court, { from: step, to: step }, 0))
+const pose = (step: number, id: string) => at(step).find((p) => p.id === id)!
+
+describe('toWorld（データ座標→3Dのメートル）', () => {
+  it('横15m・縦14m。エンドラインが z=0、リングは z=1.575', () => {
+    expect(toWorld({ x: 0, y: 0 })).toEqual({ x: -7.5, z: 0 })
+    expect(toWorld({ x: 100, y: 100 })).toEqual({ x: 7.5, z: 14 })
+    expect(toWorld({ x: 50, y: 11.25 }).x).toBeCloseTo(0)
+    expect(toWorld({ x: 50, y: 11.25 }).z).toBeCloseTo(1.575)
+  })
+})
+
+describe('posesFor（静止した姿勢と向き）', () => {
+  it('ボールを持つ人はリングを向いて構える', () => {
+    const p = pose(0, 'O1')
+    expect(p.stance).toBe('hold')
+    // リングは右奥（+x, -z）
+    expect(Math.sin(p.face)).toBeGreaterThan(0)
+    expect(Math.cos(p.face)).toBeLessThan(0)
+  })
+
+  it('ほかの選手はボールを向く', () => {
+    expect(pose(0, 'O2').stance).toBe('ready')
+    expect(Math.sin(pose(0, 'O2').face)).toBeCloseTo(-1)
+  })
+
+  it('守備は守りの構えでボールを向く', () => {
+    const p = pose(0, 'D1')
+    expect(p.stance).toBe('guard')
+    expect(Math.cos(p.face)).toBeCloseTo(1)
+  })
+
+  it('スクリーンで止まった選手は、スクリーンの構え', () => {
+    expect(pose(1, 'O2').stance).toBe('screen')
+  })
+
+  it('「あなた」は1人だけ', () => {
+    expect(at(0).filter((p) => p.isYou).map((p) => p.id)).toEqual(['O1'])
+  })
+
+  it('全問題の全ステップで、選手全員の姿勢が数値で出る', () => {
+    for (const q of buildContent(readRawContent()).byId.question.values()) {
+      if (!q.court) continue
+      for (let i = 0; i <= q.court.steps.length; i++) {
+        const list = posesFor(q.court, frameAt(q.court, { from: i, to: i }, 0))
+        expect(list).toHaveLength(q.court.players.length)
+        for (const p of list) expect([p.x, p.z, p.face].every(Number.isFinite), `${q.id} ${i} ${p.id}`).toBe(true)
+      }
+    }
+  })
+})

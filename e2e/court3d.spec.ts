@@ -1,0 +1,58 @@
+import { test as plain } from '@playwright/test'
+import { answerStage, expect, openApp, test } from './helpers.ts'
+
+const ID = 'OF-DRV-01-A'
+
+test.describe('3Dのコート', () => {
+  test('初めは2D。3Dに切り替えると3Dの画面が出て、2Dに戻せる', async ({ page }) => {
+    await openApp(page, `#/play/q/${ID}`)
+    const toggle = page.getByRole('group', { name: 'コート図の表示' })
+    await expect(toggle.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('court3d')).toHaveCount(0)
+
+    await toggle.getByRole('button', { name: '3D' }).click()
+    await expect(page.getByTestId('court3d').locator('canvas')).toBeVisible()
+
+    // 次の段階でも、開き直しても3Dのまま
+    await answerStage(page, 0)
+    await page.getByRole('button', { name: /次へ/ }).click()
+    await expect(page.getByTestId('court3d').locator('canvas')).toHaveCount(1)
+    await page.reload()
+    await expect(page.getByTestId('court3d').locator('canvas')).toBeVisible()
+
+    await toggle.getByRole('button', { name: '2D' }).click()
+    await expect(page.getByTestId('court3d')).toHaveCount(0)
+  })
+
+  test('解説では最初から最後まで再生でき、「もう一度見る」で見直せる。開始時は静止', async ({ page }) => {
+    await openApp(page, `#/play/q/${ID}`)
+    await page.getByRole('group', { name: 'コート図の表示' }).getByRole('button', { name: '3D' }).click()
+    for (let i = 0; i < 8 && (await page.locator('section[aria-labelledby^=stage-]').count()); i++) {
+      await answerStage(page, 0)
+      await page.getByRole('button', { name: /次へ|解説を見る/ }).click()
+    }
+    const replay = page.getByRole('button', { name: 'もう一度見る' })
+    await expect(page.getByText(/^最後まで（動き \d+\/\d+）$/)).toBeVisible()
+    await expect(replay).toBeVisible()
+    await replay.click()
+    await expect(page.getByTestId('court3d').locator('canvas')).toBeVisible()
+
+    await page.getByRole('group', { name: 'コート図の時点' }).getByRole('button', { name: '開始時' }).click()
+    await expect(page.getByText('開始時の配置')).toBeVisible()
+    await expect(replay).toHaveCount(0)
+  })
+})
+
+// three がエラー表示を出すのが想定どおりなので、エラーを見張らない test を使う
+plain('WebGL が使えない端末では、2Dに戻して理由を出す', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      return String(args[0]).includes('webgl') ? null : original.apply(this, args)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+  await openApp(page, `#/play/q/${ID}`)
+  await page.getByRole('group', { name: 'コート図の表示' }).getByRole('button', { name: '3D' }).click()
+  await expect(page.getByText('この端末では3Dを表示できないため')).toBeVisible()
+  await expect(page.getByRole('img', { name: /^ハーフコート図/ })).toBeVisible()
+})
