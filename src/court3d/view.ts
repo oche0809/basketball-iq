@@ -14,11 +14,20 @@ export type Scene3D = { court: Court; range: { from: number; to: number }; playK
 
 const HOME = { theta: 0, phi: 0.68, zoom: 1 }
 // 小さい画面でも見分けられるように、人形とボールは実物より大きく描く
-const FIGURE_SCALE = 1.3
-const BALL_SCALE = 1.5
+const FIGURE_SCALE = 1.15
+const BALL_SCALE = 1.4
 const STEP_SECONDS = 1.5 // 1つの動きにかける時間
 const LEAD_SECONDS = 0.5 // 再生の前に、最初の配置を見せる時間
 const RIM_HEIGHT = 3.05
+const TURN_SPEED = 10 // 体の向きを変える速さ（ラジアン／秒）
+
+// 今の向きから目標の向きへ、近い回り方で最大 step だけ回す
+function turnToward(now: number, target: number, step: number) {
+  let d = (target - now) % (2 * Math.PI)
+  if (d > Math.PI) d -= 2 * Math.PI
+  if (d < -Math.PI) d += 2 * Math.PI
+  return Math.abs(d) <= step ? target : now + Math.sign(d) * step
+}
 
 export class View {
   private renderer = new T.WebGLRenderer({ antialias: true }) // 使えない端末では、ここで例外になる
@@ -34,6 +43,7 @@ export class View {
   private resizer: ResizeObserver | null = null
   private raf = 0
   private playKey = ''
+  private lastSec = 0
   private holdY = 1.5 // ボールを持っている時の高さ（両手の位置）
   private container: HTMLElement
 
@@ -119,10 +129,10 @@ export class View {
     const total = (range.to - range.from) * STEP_SECONDS
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (total <= 0 || calm) {
-      this.apply(court, frameAt(court, range, 1), 0)
+      this.apply(court, frameAt(court, range, 1), 0, true)
       return
     }
-    this.apply(court, frameAt(court, range, 0), 0)
+    this.apply(court, frameAt(court, range, 0), 0, true)
     const t0 = performance.now()
     const tick = (now: number) => {
       const sec = Math.max(0, (now - t0) / 1000 - LEAD_SECONDS)
@@ -133,7 +143,9 @@ export class View {
     this.raf = requestAnimationFrame(tick)
   }
 
-  private apply(court: Court, frame: Frame, sec: number) {
+  private apply(court: Court, frame: Frame, sec: number, snap = false) {
+    const dt = Math.max(0, Math.min(0.1, sec - this.lastSec)) // 1コマで曲がれる量を抑える
+    this.lastSec = sec
     const poses = posesFor(court, frame)
     poses.forEach((p, i) => {
       let f = this.figures.get(p.id)
@@ -145,7 +157,7 @@ export class View {
       }
       const bob = frame.moving[p.id] ? Math.abs(Math.sin(sec * 9 + i)) * 0.06 : 0 // 動いている間は小さく弾む
       f.root.position.set(p.x, bob, p.z)
-      f.body.rotation.y = p.face
+      f.body.rotation.y = snap ? p.face : turnToward(f.body.rotation.y, p.face, dt * TURN_SPEED)
       setStance(f, p.stance)
     })
     this.placeBall(frame, sec)

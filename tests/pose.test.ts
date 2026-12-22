@@ -48,6 +48,17 @@ describe('posesFor（静止した姿勢と向き）', () => {
     expect(Math.cos(p.face)).toBeCloseTo(1)
   })
 
+  it('動いている間は進む方向を向く', () => {
+    // O2 が (80,60) → (30,55) へ動く途中。向きは動く先の方向（左へ少し手前）
+    const p = posesFor(court, frameAt(court, { from: 0, to: 1 }, 0.5)).find((x) => x.id === 'O2')!
+    const dx = -50 * 0.15
+    const dz = (-5 * 14) / 100
+    expect(Math.sin(p.face)).toBeCloseTo(dx / Math.hypot(dx, dz))
+    expect(Math.cos(p.face)).toBeCloseTo(dz / Math.hypot(dx, dz))
+    // 止まったらボールを向く
+    expect(Math.sin(pose(1, 'O2').face)).toBeLessThan(0)
+  })
+
   it('スクリーンで止まった選手は、スクリーンの構え', () => {
     expect(pose(1, 'O2').stance).toBe('screen')
   })
