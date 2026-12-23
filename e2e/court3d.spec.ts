@@ -51,6 +51,25 @@ test.describe('3Dのコート', () => {
   })
 })
 
+test.describe('3D解説動画', () => {
+  test('解説に「動画で見る」が出て、押すまでは動画を読み込まず、押すと再生欄と音楽の表記が出る', async ({ page }) => {
+    await openApp(page, `#/play/q/${ID}`)
+    for (let i = 0; i < 8 && (await page.locator('section[aria-labelledby^=stage-]').count()); i++) {
+      await answerStage(page, 0)
+      await page.getByRole('button', { name: /次へ|解説を見る/ }).click()
+    }
+    const section = page.getByRole('region', { name: '3D解説動画' })
+    await expect(section).toBeVisible()
+    await expect(section.locator('video')).toHaveCount(0)
+    await section.getByRole('button', { name: /3Dの動画で見る/ }).click()
+    const video = section.locator('video')
+    await expect(video).toHaveAttribute('src', new RegExp(`videos/${ID}\\.mp4$`))
+    await expect(section.getByText('音楽：魔王魂')).toBeVisible()
+    const res = await page.request.get(await video.evaluate((v) => (v as HTMLVideoElement).src), { headers: { Range: 'bytes=0-99' } })
+    expect(res.status()).toBeLessThan(300)
+  })
+})
+
 // three がエラー表示を出すのが想定どおりなので、エラーを見張らない test を使う
 plain('WebGL が使えない端末では、2Dに戻して理由を出す', async ({ page }) => {
   await page.addInitScript(() => {

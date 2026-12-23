@@ -3,6 +3,7 @@ import { Court } from '../court/Court.tsx'
 import { playbackRange } from '../court/motion.ts'
 import { getCourtState } from '../court/state.ts'
 import { Court3D } from '../court3d/Court3D.tsx'
+import { ExplainVideo } from './ExplainVideo.tsx'
 import { loadCourtView, saveCourtView } from '../storage/viewStore.ts'
 import type { DecisionOption, Question, ReasonStage, Stage } from '../types/content.ts'
 import { type QuestionAnswer, answerStage, isStageAnswered, toggleReason } from './answer.ts'
@@ -170,6 +171,7 @@ export function QuestionFlow({ question: q, answer, onChange, linkTo, finish, no
           ) : (
             <>
               {notice}
+              <ExplainVideo key={q.id} id={q.id} />
               <Explanation question={q} answer={answer} linkTo={linkTo} teamRule={teamRule} />
             </>
           )}
