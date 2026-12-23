@@ -24,8 +24,9 @@ export function posesFor(court: Court, frame: Frame): PlayerPose[] {
   return court.players.map((p) => {
     const at = toWorld(frame.positions[p.id])
     const holds = frame.ball.holder === p.id
-    // 動いている間は進む方向を向く。止まったら、ボールを持つ人はリング、ほかはボールを向く
-    const m = frame.moving[p.id]
+    // 攻撃は、動いている間は進む方向を向く。止まったら、ボールを持つ人はリング、ほかはボールを向く。
+    // 守備は動いていても止まっていても、胸をボールに向け続ける（横すべり・後ろ下がり）
+    const m = p.team === 'defense' ? undefined : frame.moving[p.id]
     const look = m ? { x: at.x + toWorld(m.to).x - toWorld(m.from).x, z: at.z + toWorld(m.to).z - toWorld(m.from).z } : holds ? rim : ball
     const stance: Stance = holds ? 'hold' : frame.screening.includes(p.id) ? 'screen' : p.team === 'defense' ? 'guard' : 'ready'
     return {

@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>動画の書き出し用（開発用。アプリには含まれません）</title>
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; background: #07080c; overflow: hidden; font-family: -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif; }
+  #head { position: absolute; left: 0; right: 0; top: 90px; text-align: center; color: #fff; padding: 0 50px; }
+  #tag { display: inline-block; font-weight: 800; font-size: 44px; padding: 8px 30px; border-radius: 999px; background: #2563eb; }
+  #title { margin-top: 22px; font-weight: 800; font-size: 60px; line-height: 1.25; text-shadow: 0 4px 18px rgba(0, 0, 0, 0.8); }
+  #box { position: absolute; left: 0; top: 400px; width: 1080px; height: 1130px; }
+  #cap { position: absolute; left: 50px; right: 50px; top: 1550px; height: 330px; background: rgba(0, 0, 0, 0.88); border-radius: 28px; color: #fff; font-weight: 700; font-size: 48px; line-height: 1.4; padding: 20px 36px; box-sizing: border-box; text-align: center; display: flex; flex-direction: column; justify-content: center; text-wrap: balance; }
+  #cap .sub { font-size: 38px; color: #ffd84a; margin-top: 10px; }
+</style>
+<div id="head"><span id="tag"></span><div id="title"></div></div>
+<div id="box"></div>
+<div id="cap"></div>
+<script type="module">
+  import { View } from '../../src/court3d/view.ts'
+  import { courtStateAt } from '../../src/court/state.ts'
+
+  const qs = (await (await fetch('../../data/sample_questions.json')).json()).questions
+  const view = new View(document.getElementById('box'))
+  const clamp = (v) => Math.max(0, Math.min(1, v))
+  const secs = (text, min, cps) => Math.max(min, text.length / cps) // 読める長さ（1秒に cps 文字）
+
+  // 動画の流れ：問題 → どうする？ → 動きを1つずつ → 答え。文章はすべて教材データのもの
+  function makePlan(q) {
+    const n = q.court.steps.length
+    const dec = q.stages.find((s) => s.kind === 'DECISION')
+    const best = dec.options.find((o) => o.fit === 'priority')
+    const phases = [
+      { tag: '問題', color: '#2563eb', cap: q.situation, dur: secs(q.situation, 4, 8), at: 0 },
+      { tag: 'どうする？', color: '#d97706', cap: dec.prompt, dur: secs(dec.prompt, 2.6, 7), at: 0 },
+    ]
+    q.court.steps.forEach((s, i) => phases.push({ tag: `動き ${i + 1}/${n}`, color: '#2563eb', cap: s.text, dur: secs(s.text, 3.8, 8), move: i, trails: courtStateAt(q.court, i + 1, i).trails }))
+    phases.push({ tag: '答え', color: '#16a34a', cap: best.text, sub: q.debrief.decision_rule, dur: secs(best.text + q.debrief.decision_rule, 5, 9), at: n, trails: courtStateAt(q.court, n, 0).trails })
+    return phases
+  }
+
+  let plan = null, q = null, shown = null, total = 0
+  window.setup = (id) => {
+    q = qs.find((x) => x.id === id)
+    plan = makePlan(q)
+    total = plan.reduce((a, p) => a + p.dur, 0)
+    shown = null
+    document.getElementById('title').textContent = q.title
+    return total
+  }
+  window.draw = (time) => {
+    let t = time, idx = 0
+    while (idx < plan.length - 1 && t >= plan[idx].dur) t -= plan[idx++].dur
+    const p = plan[idx]
+    const range = { from: 0, to: q.court.steps.length }
+    if (shown !== idx) {
+      const first = shown === null
+      shown = idx
+      view.show({ court: q.court, range: { from: 0, to: 0 }, playKey: q.id, trails: p.trails ?? [], spots: [], frameSpots: [] })
+      if (first) view.setAngle('front', 0.85) // 動画では人形を大きく見せる
+      const tag = document.getElementById('tag')
+      tag.textContent = p.tag
+      tag.style.background = p.color
+      document.getElementById('cap').innerHTML = `<div>${p.cap}</div>${p.sub ? `<div class="sub">${p.sub}</div>` : ''}`
+    }
+    const n = q.court.steps.length
+    const pos = p.move !== undefined ? p.move + clamp(t / Math.min(3, p.dur - 0.6)) : p.at
+    view.seek(q.court, range, pos / n, time)
+  }
+  window.ready = true
+</script>

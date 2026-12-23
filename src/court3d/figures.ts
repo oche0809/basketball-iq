@@ -114,6 +114,7 @@ export type Figure = {
   legs: Limb[]
   feet: T.Group[]
   hands: T.Group[]
+  gait: { amount: number; phase: number } // 走り・すり足の強さ（0〜1）と、足の振りの進み
 }
 
 function limb(parent: T.Object3D, x: number, y: number, upperLen: number, lowerLen: number, r1: number, r2: number, material: T.Material): Limb {
@@ -203,7 +204,7 @@ export function makeFigure(p: Pick<PlayerPose, 'label' | 'team' | 'isYou'>): Fig
   upper.add(head)
   mesh(sphere(0.12), skin, head).scale.set(0.95, 1.05, 1)
 
-  const figure: Figure = { root, body: g, upper, head, arms: [], legs: [], feet: [], hands: [] }
+  const figure: Figure = { root, body: g, upper, head, arms: [], legs: [], feet: [], hands: [], gait: { amount: 0, phase: 0 } }
   for (const s of [-1, 1]) {
     mesh(sphere(0.072), skin, upper, s * 0.2, 0.42, 0)
     const arm = limb(upper, s * 0.215, 0.42, 0.29, 0.27, 0.058, 0.05, skin)
@@ -245,11 +246,20 @@ const STANCES: Record<Stance, { crouch: number; wide: number; arm: Arm }> = {
   screen: { crouch: 0.22, wide: 0.22, arm: ARMS_SCREEN },
 }
 
-export function setStance(f: Figure, stance: Stance) {
+// slide：守備の横すべり（足を開いて閉じる）。それ以外は前に踏み出して走る
+export function setStance(f: Figure, stance: Stance, slide = false) {
   const { crouch: c, wide, arm: a } = STANCES[stance]
+  const { amount: g, phase } = f.gait
   f.legs.forEach((leg, i) => {
-    leg.root.rotation.set(-c, 0, (i ? 1 : -1) * wide)
-    leg.joint.rotation.x = c * 2
+    const sign = i ? 1 : -1
+    if (slide) {
+      leg.root.rotation.set(-c, 0, sign * (wide + g * 0.14 * (1 + Math.sin(phase))))
+      leg.joint.rotation.x = c * 2
+    } else {
+      const swing = Math.sin(phase + (i ? Math.PI : 0))
+      leg.root.rotation.set(-c - g * 0.55 * swing, 0, sign * wide)
+      leg.joint.rotation.x = c * 2 + g * 0.7 * Math.max(0, -swing) // 後ろへ蹴った足は膝を曲げる
+    }
   })
   const lean = c * 0.8
   // 低くなった分だけ体を下げて、足を床に着ける
@@ -264,7 +274,9 @@ export function setStance(f: Figure, stance: Stance) {
   f.head.rotation.x = -lean * 0.7 // 顔は前を向く
   f.legs.forEach((leg, i) => f.feet[i].rotation.set(-(leg.root.rotation.x + leg.joint.rotation.x), 0, -leg.root.rotation.z))
   f.arms.forEach((arm, i) => {
-    arm.root.rotation.set(a.x - lean, 0, (i ? 1 : -1) * a.z) // 上体を倒しても腕の向きは変えない
+    // 走る時、ボールを持たず構えていない人は、足と逆に腕を振る
+    const swing = stance === 'ready' && !slide ? g * 0.6 * Math.sin(phase + (i ? 0 : Math.PI)) : 0
+    arm.root.rotation.set(a.x - lean + swing, 0, (i ? 1 : -1) * a.z) // 上体を倒しても腕の向きは変えない
     arm.joint.rotation.x = a.e
   })
 }

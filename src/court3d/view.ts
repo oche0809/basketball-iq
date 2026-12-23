@@ -27,7 +27,8 @@ const BALL_SCALE = 1.4
 const STEP_SECONDS = 1.5 // 1つの動きにかける時間
 const LEAD_SECONDS = 0.5 // 再生の前に、最初の配置を見せる時間
 const RIM_HEIGHT = 3.05
-const TURN_SPEED = 10 // 体の向きを変える速さ（ラジアン／秒）
+const GAIT_HZ = 2.2 // 足の振りの速さ（往復／秒）
+const TURN_SPEED = 5 // 体の向きを変える速さ（ラジアン／秒）
 
 // 今の向きから目標の向きへ、近い回り方で最大 step だけ回す
 function turnToward(now: number, target: number, step: number) {
@@ -110,10 +111,10 @@ export class View {
   }
 
   // 決まった向きから見る（問題の範囲がすべて入る距離に直す）
-  setAngle(name: AngleName) {
+  setAngle(name: AngleName, zoom = 1) {
     const a = ANGLES[name]
     this.fitAngle = { ...a }
-    this.orbit = { ...a, zoom: 1 }
+    this.orbit = { ...a, zoom }
     this.render()
   }
 
@@ -160,11 +161,23 @@ export class View {
     this.raf = requestAnimationFrame(tick)
   }
 
+  // 位置が変わっている選手か（動きの最後の少しは moving でなくなるので、位置の差でも見る）
+  private isShifting(_court: Court, frame: Frame, id: string) {
+    const f = this.figures.get(id)
+    const now = toWorld(frame.positions[id])
+    return !!f && Math.hypot(f.root.position.x - now.x, f.root.position.z - now.z) > 0.002
+  }
+
+  // 動画の書き出し用（tools/video）：アニメーションを回さず、指定した時刻の場面を1コマ描く
+  seek(court: Court, range: { from: number; to: number }, t: number, sec: number) {
+    this.apply(court, frameAt(court, range, t), sec)
+  }
+
   private apply(court: Court, frame: Frame, sec: number, snap = false) {
     const dt = Math.max(0, Math.min(0.1, sec - this.lastSec)) // 1コマで曲がれる量を抑える
     this.lastSec = sec
     const poses = posesFor(court, frame)
-    poses.forEach((p, i) => {
+    poses.forEach((p) => {
       let f = this.figures.get(p.id)
       if (!f) {
         f = makeFigure(p)
@@ -172,10 +185,14 @@ export class View {
         this.figures.set(p.id, f)
         this.scene.add(f.root)
       }
-      const bob = frame.moving[p.id] ? Math.abs(Math.sin(sec * 9 + i)) * 0.06 : 0 // 動いている間は小さく弾む
+      // 走り・すり足の強さは、動き出しと止まりでゆるやかに変える
+      const moving = !!frame.moving[p.id] || (p.team === 'defense' && this.isShifting(court, frame, p.id))
+      f.gait.amount = snap ? 0 : f.gait.amount + ((moving ? 1 : 0) - f.gait.amount) * Math.min(1, dt * 8)
+      f.gait.phase += dt * GAIT_HZ * 2 * Math.PI
+      const bob = Math.abs(Math.sin(f.gait.phase)) * 0.03 * f.gait.amount
       f.root.position.set(p.x, bob, p.z)
       f.body.rotation.y = snap ? p.face : turnToward(f.body.rotation.y, p.face, dt * TURN_SPEED)
-      setStance(f, p.stance)
+      setStance(f, p.stance, p.team === 'defense')
     })
     this.placeBall(frame, sec)
     this.render()

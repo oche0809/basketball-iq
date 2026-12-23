@@ -48,7 +48,20 @@ describe('posesFor（静止した姿勢と向き）', () => {
     expect(Math.cos(p.face)).toBeCloseTo(1)
   })
 
-  it('動いている間は進む方向を向く', () => {
+  it('守備は動いている間もボールを向き続ける', () => {
+    const c: Court = { ...court, steps: [{ text: '', actions: [{ type: 'move', player: 'D1', to: { x: 60, y: 30 } }] }] }
+    for (const t of [0.25, 0.5, 0.75]) {
+      const f = frameAt(c, { from: 0, to: 1 }, t)
+      const d = posesFor(c, f).find((x) => x.id === 'D1')!
+      const me = toWorld(f.positions.D1)
+      const b = toWorld(f.ball.pos)
+      const len = Math.hypot(b.x - me.x, b.z - me.z)
+      expect(Math.sin(d.face)).toBeCloseTo((b.x - me.x) / len)
+      expect(Math.cos(d.face)).toBeCloseTo((b.z - me.z) / len)
+    }
+  })
+
+  it('攻撃は動いている間は進む方向を向く', () => {
     // O2 が (80,60) → (30,55) へ動く途中。向きは動く先の方向（左へ少し手前）
     const p = posesFor(court, frameAt(court, { from: 0, to: 1 }, 0.5)).find((x) => x.id === 'O2')!
     const dx = -50 * 0.15

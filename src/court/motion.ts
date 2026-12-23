@@ -30,6 +30,8 @@ const EPS = 1e-9
 const isMove = (a: CourtAction): a is MoveAction => a.type === 'move' || a.type === 'cut' || a.type === 'dribble' || a.type === 'screen'
 const isThrow = (a: CourtAction): a is ThrowAction => a.type === 'pass' || a.type === 'shoot'
 const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max))
+// 動き出しと止まりをゆるやかにする（真ん中は同じ位置）
+const ease = (p: number) => p * p * (3 - 2 * p)
 const lerp = (a: Point, b: Point, p: number): Point => ({ x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p })
 
 // 3Dで再生する範囲。各段階は2D図の矢印と同じ範囲（終わりはその段階の場面）。
@@ -70,7 +72,7 @@ export function frameAt(court: Court, range: { from: number; to: number }, t: nu
   const moves = new Map(actions.filter(isMove).map((a) => [a.player, a]))
   const throws = actions.filter(isThrow)
   const moveEnd = throws.length && actions.some((a) => a.type === 'dribble') ? DRIBBLE_SHARE : 1
-  const progress = (a: MoveAction, at: number) => (a.type === 'dribble' ? Math.min(1, at / moveEnd) : at)
+  const progress = (a: MoveAction, at: number) => ease(a.type === 'dribble' ? Math.min(1, at / moveEnd) : at)
   const positionsAt = (at: number) => {
     const out: Record<string, Point> = { ...start.positions }
     for (const [id, a] of moves) out[id] = lerp(start.positions[id], a.to, progress(a, at))
@@ -81,7 +83,7 @@ export function frameAt(court: Court, range: { from: number; to: number }, t: nu
   const moving: Frame['moving'] = {}
   for (const [id, a] of moves) {
     screening.delete(id)
-    if (progress(a, u) < 1) moving[id] = { kind: a.type, from: start.positions[id], to: { ...a.to } }
+    if ((a.type === 'dribble' ? Math.min(1, u / moveEnd) : u) < 1) moving[id] = { kind: a.type, from: start.positions[id], to: { ...a.to } }
     else if (a.type === 'screen') screening.add(id)
   }
 
