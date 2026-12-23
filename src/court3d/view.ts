@@ -49,6 +49,7 @@ export class View {
   private orbit = { ...HOME }
   private target = new T.Vector3()
   private fit: T.Vector3[] = [] // 画面に必ず入れる点
+  private tracks: T.Vector3[] = [] // 選手が立つ・通る場所（足元と頭の上の札の高さ）
   private fitAngle: { theta: number; phi: number } = { theta: HOME.theta, phi: HOME.phi } // 距離を決める時の向き
   private resizer: ResizeObserver | null = null
   private raf = 0
@@ -204,6 +205,7 @@ export class View {
     const points = [...spots, ...court.players.map((p) => p.start)]
     for (const step of court.steps) for (const a of step.actions) if ('to' in a && typeof a.to === 'object') points.push(a.to)
     const floor = points.map(toWorld)
+    this.tracks = floor.flatMap((p) => [0, 2.3].map((y) => new T.Vector3(p.x, y, p.z)))
     const halfWidth = Math.max(4.5, ...floor.map((p) => Math.abs(p.x) + 0.6))
     const far = Math.min(0.6, ...floor.map((p) => p.z - 0.6))
     const near = Math.max(8, ...floor.map((p) => p.z + 0.8))
@@ -285,6 +287,26 @@ export class View {
       label.position.set(at.x, 0.6, at.z)
       this.marks.add(label)
     }
+  }
+
+  // 動画の書き出し用：選手の立つ・通る場所が端で切れない範囲で、いちばん大きく写せる倍率（min〜1）
+  fitZoom(min: number) {
+    this.render() // 画面の大きさを反映する
+    const { theta, phi } = this.orbit
+    const base = this.distance()
+    const v = new T.Vector3()
+    for (let z = min; z < 1; z = Math.round((z + 0.01) * 100) / 100) {
+      const dist = base * z
+      this.camera.position.set(
+        this.target.x + dist * Math.sin(phi) * Math.sin(theta),
+        this.target.y + dist * Math.cos(phi),
+        this.target.z + dist * Math.sin(phi) * Math.cos(theta),
+      )
+      this.camera.lookAt(this.target)
+      this.camera.updateMatrixWorld(true)
+      if (this.tracks.every((p) => v.copy(p).project(this.camera) && Math.abs(v.x) <= 0.9 && Math.abs(v.y) <= 0.9)) return z
+    }
+    return 1
   }
 
   private render() {

@@ -54,7 +54,12 @@
       const first = shown === null
       shown = idx
       view.show({ court: q.court, range: { from: 0, to: 0 }, playKey: q.id, trails: p.trails ?? [], spots: [], frameSpots: [] })
-      if (first) view.setAngle('front', 0.85) // 動画では人形を大きく見せる
+      if (first) {
+        // 動画では人形を大きく見せる。ただし選手の通る場所が端で切れない範囲まで
+        view.setAngle('front', 1)
+        window.zoomUsed = view.fitZoom(0.85)
+        view.setAngle('front', window.zoomUsed)
+      }
       const tag = document.getElementById('tag')
       tag.textContent = p.tag
       tag.style.background = p.color

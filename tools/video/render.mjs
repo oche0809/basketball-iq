@@ -39,6 +39,7 @@ for (const id of ids) {
   const inputs = ['-framerate', String(FPS), '-i', join(frames, '%05d.jpg')]
   const audio = bgm ? ['-i', bgm, '-af', `volume=0.6,afade=t=out:st=${Math.max(0, total - 1.5)}:d=1.5`, '-shortest'] : []
   execFileSync('ffmpeg', ['-y', ...inputs, ...audio, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', ...(bgm ? ['-c:a', 'aac', '-b:a', '160k'] : []), out], { stdio: 'ignore' })
+  rmSync(frames, { recursive: true, force: true }) // コマの画像は動画ができたら消す（1本で約0.5GB）
   console.log('完成', out)
 }
 await browser.close()
