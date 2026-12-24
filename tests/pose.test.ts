@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildContent } from '../src/content/load.ts'
 import { frameAt } from '../src/court/motion.ts'
-import { posesFor, toWorld } from '../src/court3d/pose.ts'
+import { MIN_GAP, posesFor, toWorld } from '../src/court3d/pose.ts'
 import type { Court } from '../src/types/content.ts'
 import { readRawContent } from '../scripts/read-data.ts'
 
@@ -87,6 +87,46 @@ describe('posesFor（静止した姿勢と向き）', () => {
         const list = posesFor(q.court, frameAt(q.court, { from: i, to: i }, 0))
         expect(list).toHaveLength(q.court.players.length)
         for (const p of list) expect([p.x, p.z, p.face].every(Number.isFinite), `${q.id} ${i} ${p.id}`).toBe(true)
+      }
+    }
+  })
+})
+
+describe('人形どうしの重なり', () => {
+  const near = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+
+  it('ぴったり重なった2人も、決めた間隔まで離れる。守備を多めに動かす', () => {
+    const c: Court = {
+      court: 'half',
+      you: 'O1',
+      ball: 'O1',
+      players: [
+        { id: 'O1', label: '1', team: 'offense', start: { x: 50, y: 50 } },
+        { id: 'D1', label: '1', team: 'defense', start: { x: 50, y: 50 } },
+      ],
+      steps: [{ text: '', actions: [] }],
+    }
+    const [o, d] = posesFor(c, frameAt(c, { from: 0, to: 0 }, 0))
+    const base = toWorld({ x: 50, y: 50 })
+    expect(near(o, d)).toBeCloseTo(MIN_GAP)
+    expect(near(d, base)).toBeGreaterThan(near(o, base))
+  })
+
+  it('離れている2人は動かさない', () => {
+    const [o1, o2] = posesFor(court, frameAt(court, { from: 0, to: 0 }, 0))
+    expect(o1.x).toBeCloseTo(toWorld({ x: 20, y: 60 }).x)
+    expect(o2.x).toBeCloseTo(toWorld({ x: 80, y: 60 }).x)
+  })
+
+  it('全問題・全時刻で、人形どうしの中心は決めた間隔（から少しの誤差）以上離れている', () => {
+    for (const q of buildContent(readRawContent()).byId.question.values()) {
+      const c = q.court
+      if (!c?.steps.length) continue
+      for (let t = 0; t <= c.steps.length; t += 0.05) {
+        const list = posesFor(c, frameAt(c, { from: 0, to: c.steps.length }, t))
+        for (let i = 0; i < list.length; i++)
+          for (let j = i + 1; j < list.length; j++)
+            expect(near(list[i], list[j]), `${q.id} t=${t.toFixed(2)} ${list[i].id}/${list[j].id}`).toBeGreaterThanOrEqual(MIN_GAP - 0.05)
       }
     }
   })

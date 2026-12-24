@@ -18,10 +18,49 @@ export type PlayerPose = {
   stance: Stance
 }
 
+// 人形どうしの中心がこれより近づいたら、見た目だけ少し離す（データの位置は変えない）
+export const MIN_GAP = 0.65
+// 守備と攻撃が近いときは、守備を多めに動かす（攻撃の位置・ボールの持ち方を保つため）
+const DEFENSE_SHARE = 0.7
+
+function separate(poses: PlayerPose[]) {
+  for (let pass = 0; pass < 6; pass++) {
+    let moved = false
+    for (let i = 0; i < poses.length; i++) {
+      for (let j = i + 1; j < poses.length; j++) {
+        const a = poses[i]
+        const b = poses[j]
+        let dx = b.x - a.x
+        let dz = b.z - a.z
+        const d = Math.hypot(dx, dz)
+        if (d >= MIN_GAP) continue
+        // ぴったり重なっているときは、決まった向き（横）に離す
+        if (d < 1e-3) {
+          dx = 1
+          dz = 0
+        } else {
+          dx /= d
+          dz /= d
+        }
+        const need = MIN_GAP - d
+        // a を動かす割合（b は残り）
+        const shareA = a.team === b.team ? 0.5 : a.team === 'defense' ? DEFENSE_SHARE : 1 - DEFENSE_SHARE
+        a.x -= dx * need * shareA
+        a.z -= dz * need * shareA
+        b.x += dx * need * (1 - shareA)
+        b.z += dz * need * (1 - shareA)
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+  return poses
+}
+
 export function posesFor(court: Court, frame: Frame): PlayerPose[] {
   const rim = toWorld(RIM)
   const ball = toWorld(frame.ball.pos)
-  return court.players.map((p) => {
+  const poses = court.players.map((p) => {
     const at = toWorld(frame.positions[p.id])
     const holds = frame.ball.holder === p.id
     // 攻撃は、動いている間は進む方向を向く。止まったら、ボールを持つ人はリング、ほかはボールを向く。
@@ -40,4 +79,5 @@ export function posesFor(court: Court, frame: Frame): PlayerPose[] {
       stance,
     }
   })
+  return separate(poses)
 }
