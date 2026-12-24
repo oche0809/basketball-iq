@@ -36,6 +36,17 @@
     return phases
   }
 
+  // カメラ：問題・どうする？は正面。動きの間にゆっくり斜めから回り込み、答えで正面に戻る
+  const ease = (x) => x * x * (3 - 2 * x)
+  const cam = (f) => ({ theta: 0.38 * f, phi: 0.68 - 0.07 * f })
+  function camFactor(time) {
+    let moveStart = 0, moveDur = 0
+    plan.forEach((p, i) => { if (p.move !== undefined) { if (!moveDur) moveStart = plan.slice(0, i).reduce((a, x) => a + x.dur, 0); moveDur += p.dur } })
+    if (time <= moveStart) return 0
+    if (time < moveStart + moveDur) return ease(clamp((time - moveStart) / moveDur))
+    return 1 - ease(clamp((time - moveStart - moveDur) / 1.5))
+  }
+
   let plan = null, q = null, shown = null, total = 0
   window.setup = (id) => {
     q = qs.find((x) => x.id === id)
@@ -57,7 +68,7 @@
       if (first) {
         // 動画では人形を大きく見せる。ただし選手の通る場所が端で切れない範囲まで
         view.setAngle('front', 1)
-        window.zoomUsed = view.fitZoom(0.85)
+        window.zoomUsed = view.fitZoom(Number(new URLSearchParams(location.search).get('zmin')) || 0.85,[0, 0.5, 1].map((f) => cam(f)))
         view.setAngle('front', window.zoomUsed)
       }
       const tag = document.getElementById('tag')
@@ -67,6 +78,8 @@
     }
     const n = q.court.steps.length
     const pos = p.move !== undefined ? p.move + clamp(t / Math.min(3, p.dur - 0.6)) : p.at
+    const c = cam(camFactor(time))
+    view.setOrbit(c.theta, c.phi)
     view.seek(q.court, range, pos / n, time)
   }
   window.ready = true

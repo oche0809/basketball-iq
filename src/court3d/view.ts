@@ -290,23 +290,32 @@ export class View {
   }
 
   // 動画の書き出し用：選手の立つ・通る場所が端で切れない範囲で、いちばん大きく写せる倍率（min〜1）
-  fitZoom(min: number) {
+  // views：カメラを動かす場合は、通る向きをすべて渡す（どの向きでも切れない倍率にする）
+  fitZoom(min: number, views: { theta: number; phi: number }[] = [this.orbit]) {
     this.render() // 画面の大きさを反映する
-    const { theta, phi } = this.orbit
     const base = this.distance()
     const v = new T.Vector3()
-    for (let z = min; z < 1; z = Math.round((z + 0.01) * 100) / 100) {
-      const dist = base * z
-      this.camera.position.set(
-        this.target.x + dist * Math.sin(phi) * Math.sin(theta),
-        this.target.y + dist * Math.cos(phi),
-        this.target.z + dist * Math.sin(phi) * Math.cos(theta),
-      )
-      this.camera.lookAt(this.target)
-      this.camera.updateMatrixWorld(true)
-      if (this.tracks.every((p) => v.copy(p).project(this.camera) && Math.abs(v.x) <= 0.9 && Math.abs(v.y) <= 0.9)) return z
+    for (let z = min; z <= 1.3; z = Math.round((z + 0.01) * 100) / 100) {
+      const ok = views.every(({ theta, phi }) => {
+        const dist = base * z
+        this.camera.position.set(
+          this.target.x + dist * Math.sin(phi) * Math.sin(theta),
+          this.target.y + dist * Math.cos(phi),
+          this.target.z + dist * Math.sin(phi) * Math.cos(theta),
+        )
+        this.camera.lookAt(this.target)
+        this.camera.updateMatrixWorld(true)
+        return this.tracks.every((p) => v.copy(p).project(this.camera) && Math.abs(v.x) <= 0.9 && Math.abs(v.y) <= 0.9)
+      })
+      if (ok) return z
     }
-    return 1
+    return 1.3
+  }
+
+  // 動画の書き出し用：カメラの向きだけを変える（倍率と距離の基準はそのまま）
+  setOrbit(theta: number, phi: number) {
+    this.orbit.theta = theta
+    this.orbit.phi = phi
   }
 
   private render() {

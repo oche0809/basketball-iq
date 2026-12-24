@@ -18,7 +18,7 @@ const base = process.env.BASE ?? 'http://localhost:5199/basketball-iq'
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 })
 page.on('pageerror', (e) => console.log('pageerror', e.message))
-await page.goto(`${base}/tools/video/harness.html`)
+await page.goto(`${base}/tools/video/harness.html${process.env.ZMIN ? `?zmin=${process.env.ZMIN}` : ''}`)
 await page.waitForFunction(() => window.ready, null, { timeout: 30000 })
 
 for (const id of ids) {
