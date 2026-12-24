@@ -71,6 +71,16 @@ function PlayList() {
         問題セットは、同じ場面で少しだけ条件が違う問題を続けて解きます。
       </PageTitle>
 
+      <a href="#/challenge" className="card mb-3 flex min-h-14 items-center justify-between gap-3 border-2 border-orange-400 active:bg-[var(--hover)]">
+        <span>
+          <span className="block font-extrabold">24秒チャレンジ</span>
+          <span className="block text-sm text-[var(--muted)]">ショットクロックの中で5問。試合のスピードで判断しよう</span>
+        </span>
+        <span aria-hidden="true" className="text-2xl text-[var(--muted)]">
+          ›
+        </span>
+      </a>
+
       <h2 className="mt-2 mb-2 text-lg font-bold">問題セット（{c.questionSets.length}）</h2>
       <ul className="grid gap-3 md:grid-cols-2">
         {c.questionSets.map((s) => (

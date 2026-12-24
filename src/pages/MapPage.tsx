@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { BADGE_LABELS, levelOf, toNext } from '../analytics/badges.ts'
+import { BadgeIcon } from '../components/Badge.tsx'
+import { useBadgeCounts } from '../components/useBadgeCounts.ts'
 import { BasisBoxes } from '../components/BasisBoxes.tsx'
 import { ChipGroup } from '../components/ChipGroup.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
@@ -24,6 +27,7 @@ function MapList({ initial }: { initial: MapFilter }) {
   const results = useMemo(() => filterCurriculum(c.curriculum, f, (id) => c.byId.cue.get(id)?.name), [c, f])
   const difficulties = useMemo(() => difficultiesIn(c.curriculum), [c])
   const grades = useMemo(() => gradesIn(c.curriculum), [c])
+  const badges = useBadgeCounts()
 
   // 条件は URL にも残す（履歴を増やさない replaceState）。詳細から戻った時・直接開いた時に同じ条件になる
   // 続けて操作しても前の条件に戻らないよう、常に最新の条件をもとに変える
@@ -89,7 +93,10 @@ function MapList({ initial }: { initial: MapFilter }) {
           {results.map((it) => (
             <li key={it.id}>
               <a href={`#/map/${encodeURIComponent(it.id)}${query}`} className="card flex h-full flex-col gap-1.5 active:bg-[var(--hover)]">
-                <span className="font-bold leading-snug">{it.title}</span>
+                <span className="flex items-start justify-between gap-2">
+                  <span className="font-bold leading-snug">{it.title}</span>
+                  <BadgeIcon level={levelOf(badges.get(it.id) ?? 0)} size="sm" />
+                </span>
                 <span className="flex flex-wrap gap-1.5">
                   <CategoryChip category={it.category} />
                   <DifficultyChip difficulty={it.difficulty} />
@@ -116,6 +123,13 @@ function ItemDetail({ id, backHref }: { id: string; backHref: string }) {
       </>
     )
   const questions = c.questions.filter((q) => q.curriculum_id === it.id)
+  return <ItemDetailBody it={it} questions={questions} backHref={backHref} />
+}
+
+function ItemDetailBody({ it, questions, backHref }: { it: CurriculumItem; questions: ReturnType<typeof useContent>['questions']; backHref: string }) {
+  const count = useBadgeCounts().get(it.id) ?? 0
+  const level = levelOf(count)
+  const next = toNext(count)
   return (
     <article className="flex flex-col gap-3">
       <div>
@@ -128,6 +142,18 @@ function ItemDetail({ id, backHref }: { id: string; backHref: string }) {
           <Chip>{it.subcategory}</Chip>
         </div>
       </div>
+
+      {questions.length > 0 && (
+        <section className="card flex items-center gap-3 text-base" aria-label="この項目のバッジ">
+          <BadgeIcon level={level} size="lg" />
+          <p>
+            <b>{level === 'none' ? 'バッジはまだありません' : `${BADGE_LABELS[level]}バッジ`}</b>
+            <span className="block text-sm text-[var(--muted)]">
+              見る→判断→理由がそろった：{count}回{next ? `。あと${next.remaining}回で${BADGE_LABELS[next.level]}` : '。最高のバッジです'}
+            </span>
+          </p>
+        </section>
+      )}
 
       <Section title="学習目標">
         <p>{it.learning_goal}</p>

@@ -1,7 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { MIN_ATTEMPTS_FOR_TREND, RECENT_WINDOW, aggregate } from '../analytics/aggregate.ts'
 import { type RetryReason, retryCandidates } from '../analytics/retry.ts'
+import { type BadgeLevel, badgeCounts, levelOf } from '../analytics/badges.ts'
+import { BadgeIcon } from '../components/Badge.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
+import { CATEGORY_LABELS, CATEGORY_ORDER } from '../utils/labels.ts'
 import { useContent } from '../content/context.ts'
 import { DIAGNOSIS_LABELS, FIT_LABELS, QUALITY_LABELS } from '../play/evaluate.ts'
 import { type LoadResult, attemptStore } from '../storage/attemptStore.ts'
@@ -26,6 +29,17 @@ export function MyIqPage() {
   const [confirming, setConfirming] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const agg = useMemo(() => aggregate(loaded.attempts), [loaded])
+  // コレクション：問題のある学習項目ごとのバッジを、カテゴリー別に数える
+  const collection = useMemo(() => {
+    const counts = badgeCounts(loaded.attempts, (id) => c.byId.question.get(id)?.curriculum_id)
+    const withQuestions = new Set(c.questions.map((q) => q.curriculum_id))
+    return CATEGORY_ORDER.map((cat) => {
+      const items = c.curriculum.filter((it) => it.category === cat && withQuestions.has(it.id))
+      const levels = items.map((it) => levelOf(counts.get(it.id) ?? 0))
+      const n = (l: BadgeLevel) => levels.filter((x) => x === l).length
+      return { cat, total: items.length, got: levels.filter((l) => l !== 'none').length, bronze: n('bronze'), silver: n('silver'), gold: n('gold') }
+    }).filter((r) => r.total > 0)
+  }, [loaded, c])
   const retry = useMemo(() => retryCandidates(loaded.attempts, (id) => c.byId.question.has(id)), [loaded, c])
   const cueName = (id: string) => c.byId.cue.get(id)?.name ?? `${id}（現在の教材にない手がかり）`
   const qTitle = (id: string) => c.byId.question.get(id)?.title ?? `${id}（現在の教材にない問題）`
@@ -75,6 +89,36 @@ export function MyIqPage() {
               <p className="mt-2 text-sm text-[var(--muted)]">まだ回答数が少ないため、傾向は表示していません（{MIN_ATTEMPTS_FOR_TREND}回以上で表示します）。</p>
             )}
           </Section>
+
+          <section className="card text-base" aria-labelledby="collection-title">
+            <h2 id="collection-title" className="mb-1 text-sm font-bold text-[var(--muted)]">
+              バッジのコレクション（{collection.reduce((a, r) => a + r.got, 0)} ／ {collection.reduce((a, r) => a + r.total, 0)}）
+            </h2>
+            <p className="text-sm text-[var(--muted)]">学習項目ごとに、見る→判断→理由がそろった回数でバッジが上がります（1回ブロンズ・3回シルバー・5回ゴールド）。</p>
+            <ul className="mt-2 flex flex-col gap-2">
+              {collection.map((r) => (
+                <li key={r.cat} className="rounded-xl border border-[var(--line)] p-3">
+                  <p className="flex items-baseline justify-between gap-2">
+                    <span className="font-bold">{CATEGORY_LABELS[r.cat]}</span>
+                    <span className="shrink-0 text-sm text-[var(--muted)]">
+                      {r.got} ／ {r.total} 項目
+                    </span>
+                  </p>
+                  <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-[var(--line)]" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-[#f59e0b]" style={{ width: `${(r.got / r.total) * 100}%` }} />
+                  </span>
+                  <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-bold">
+                    <span className="flex items-center gap-1"><BadgeIcon level="gold" size="sm" />{r.gold}個</span>
+                    <span className="flex items-center gap-1"><BadgeIcon level="silver" size="sm" />{r.silver}個</span>
+                    <span className="flex items-center gap-1"><BadgeIcon level="bronze" size="sm" />{r.bronze}個</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <a href="#/map" className="mt-2 inline-block min-h-11 py-2 text-base font-bold text-[var(--accent-ink)]">
+              MAP で項目ごとのバッジを見る ›
+            </a>
+          </section>
 
           <section className="card text-base" aria-labelledby="retry-title">
             <h2 id="retry-title" className="mb-1 text-sm font-bold text-[var(--muted)]">

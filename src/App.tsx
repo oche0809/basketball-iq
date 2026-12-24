@@ -2,6 +2,7 @@ import type { JSX } from 'react'
 import { Layout } from './components/Layout.tsx'
 import type { TabKey } from './components/tabs.ts'
 import { ContentProvider } from './content/ContentContext.tsx'
+import { ChallengePage } from './pages/ChallengePage.tsx'
 import { CoachPage } from './pages/CoachPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { MapPage } from './pages/MapPage.tsx'
@@ -13,6 +14,7 @@ import { type Route, useHashRoute } from './utils/router.ts'
 const PAGES: Record<string, { tab: TabKey; title: string; render: (r: Route) => JSX.Element }> = {
   '': { tab: 'home', title: '', render: () => <HomePage /> },
   play: { tab: 'play', title: 'PLAY', render: (r) => <PlayPage route={r} /> },
+  challenge: { tab: 'play', title: '24秒チャレンジ', render: () => <ChallengePage /> },
   map: { tab: 'map', title: 'MAP', render: (r) => <MapPage route={r} /> },
   'my-iq': { tab: 'myiq', title: 'MY IQ', render: () => <MyIqPage /> },
   myiq: { tab: 'myiq', title: 'MY IQ', render: () => <MyIqPage /> }, // 旧URL（STEP 3）も開けるように
