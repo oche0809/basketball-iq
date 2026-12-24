@@ -1,6 +1,6 @@
 // 24秒チャレンジ（docs/06_game.md 3章）。時計は Playwright の clock で進める
 import type { Page } from '@playwright/test'
-import { expect, openApp, question, storedAttempts, test } from './helpers.ts'
+import { expect, layoutProblems, openApp, question, storedAttempts, test } from './helpers.ts'
 
 type Opt = { id: string; text: string; value?: string; fit?: string; quality?: string; supports?: string[] }
 const opts = (qid: string, kind: string) => (question(qid).stages.find((s) => s.kind === kind) as unknown as { options: Opt[] }).options
@@ -75,4 +75,63 @@ test('理由を選んでいる間は、時計が止まったまま', async ({ pa
   await expect(page.getByTestId('shot-clock')).toHaveText('21')
   await expect(page.getByRole('region', { name: 'なぜ、そう判断した？' })).toBeVisible()
   expect(qid).toBeTruthy()
+})
+
+test('キーボードだけで遊べる：選ぶと次の問いの見出しへ移る', async ({ page }) => {
+  await page.clock.install()
+  await openApp(page, '#/challenge')
+  await page.getByRole('button', { name: 'TIP OFF' }).click()
+  await expect(page.getByRole('heading', { name: 'まず、何を見る？' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'この状況なら、どうする？' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'なぜ、そう判断した？' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Space')
+  await page.getByRole('button', { name: '決定' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('play-result')).toBeFocused()
+})
+
+test.describe('スマホ（375×667）', () => {
+  test.use({ viewport: { width: 375, height: 667 }, hasTouch: true })
+
+  // コート全体が、時計の帯の下から画面の下までに収まっているか（click は自動でスクロールするので、押す前に測る）
+  async function courtInView(page: Page, label: string) {
+    const r = await page.evaluate(() => {
+      const bar = document.querySelector('[role="timer"]')!.getBoundingClientRect()
+      const c = document.querySelector('figure svg')!.getBoundingClientRect()
+      return { barBottom: bar.bottom, top: c.top, bottom: c.bottom, h: innerHeight }
+    })
+    expect(r.top, label).toBeGreaterThanOrEqual(r.barBottom - 1)
+    expect(r.bottom, label).toBeLessThanOrEqual(r.h)
+  }
+
+  test('問題が変わっても判断に進んでも、コート全体が見える。遊ぶ間は下のメニューを隠し、結果は一番上から見せる', async ({ page }) => {
+    await page.clock.install()
+    await openApp(page, '#/challenge')
+    const tabs = page.locator('.bottom-tabs')
+    await expect(tabs).toBeVisible()
+    await page.getByRole('button', { name: 'TIP OFF' }).click()
+    await expect(tabs).toBeHidden()
+    for (let i = 1; i <= 5; i++) {
+      await courtInView(page, `${i}問目 見る`)
+      expect(await layoutProblems(page), `${i}問目 見る`).toEqual([])
+      await page.getByRole('region', { name: 'まず、何を見る？' }).getByRole('button').first().click()
+      await courtInView(page, `${i}問目 判断`)
+      await page.getByRole('region', { name: 'この状況なら、どうする？' }).getByRole('button').first().click()
+      await page.getByRole('region', { name: 'なぜ、そう判断した？' }).getByRole('button').first().click()
+      expect(await layoutProblems(page), `${i}問目 理由`).toEqual([])
+      await page.getByRole('button', { name: '決定' }).click()
+      const nextBtn = page.getByRole('button', { name: /^(次の問題|結果を見る) ›$/ })
+      await expect(nextBtn).toBeInViewport()
+      expect(await layoutProblems(page), `${i}問目 結果`).toEqual([])
+      await nextBtn.click()
+    }
+    await expect(page.getByTestId('final-score')).toBeInViewport()
+    await expect(tabs).toBeVisible()
+    expect(await layoutProblems(page), 'まとめ').toEqual([])
+  })
 })

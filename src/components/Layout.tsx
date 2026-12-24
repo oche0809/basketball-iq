@@ -20,20 +20,20 @@ export function Layout({ current, title, children }: { current: TabKey; title?: 
                 key={t.key}
                 href={t.href}
                 aria-current={current === t.key ? 'page' : undefined}
-                className={`inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-bold ${current === t.key ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:bg-[var(--hover)]'}`}
+                className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-bold whitespace-nowrap lg:px-4 ${current === t.key ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:bg-[var(--hover)]'}`}
               >
                 {t.label}
-                <span className="ml-1 font-normal">{t.sub}</span>
+                <span className="ml-1 hidden font-normal lg:inline">{t.sub}</span>
               </a>
             ))}
             {/* COACH は PC の上部ナビにだけ出す（スマホの下部タブには出さない） */}
             <a
               href="#/coach"
               aria-current={current === 'coach' ? 'page' : undefined}
-              className={`inline-flex min-h-11 items-center rounded-lg border border-[var(--line)] px-4 text-sm font-bold ${current === 'coach' ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:bg-[var(--hover)]'}`}
+              className={`inline-flex min-h-11 items-center rounded-lg border border-[var(--line)] px-3 text-sm font-bold whitespace-nowrap lg:px-4 ${current === 'coach' ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'text-[var(--muted)] hover:bg-[var(--hover)]'}`}
             >
               COACH
-              <span className="ml-1 font-normal">先生用</span>
+              <span className="ml-1 hidden font-normal lg:inline">先生用</span>
             </a>
           </nav>
         </div>
@@ -42,7 +42,7 @@ export function Layout({ current, title, children }: { current: TabKey; title?: 
       <main className="mx-auto max-w-5xl px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12">{children}</main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[var(--line)] bg-[var(--surface)] md:hidden"
+        className="bottom-tabs fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[var(--line)] bg-[var(--surface)] md:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         aria-label="メインメニュー"
       >

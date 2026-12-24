@@ -70,7 +70,16 @@ function Game({ runKey, ids, onAgain }: { runKey: number; ids: string[]; onAgain
   const [results, setResults] = useState<Result[]>([])
   const score = results.reduce((a, r) => a + r.points, 0)
 
-  if (index >= questions.length) return <Summary runKey={runKey} questions={questions} results={results} onAgain={onAgain} />
+  const playing = index < questions.length
+  useEffect(() => {
+    if (!playing) return
+    document.body.dataset.gamePlaying = ''
+    return () => {
+      delete document.body.dataset.gamePlaying
+    }
+  }, [playing])
+
+  if (!playing) return <Summary runKey={runKey} questions={questions} results={results} onAgain={onAgain} />
   const q = questions[index]
   return (
     <>
@@ -137,19 +146,31 @@ function Play({ q, board, last, onDone, onNext }: { q: Question; board: Board; l
   const courtState = useMemo(() => getCourtState(q, moment), [q, moment])
   const spots = decide.spot && phase !== 'look' ? decide.options.map((o) => ({ id: o.id, point: o.spot! })) : undefined
 
+  // 場面が変わったら、見るべき所を画面に出す（スマホでは前の問題のスクロール位置が残るため）。
+  // キーボードで遊ぶ人のために、新しい問いの見出しへ移る
+  const topRef = useRef<HTMLDivElement>(null)
+  const courtRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (phase === 'look') revealBelowClock(topRef.current)
+    else if (phase === 'decide') revealBelowClock(courtRef.current, { onlyIfHidden: true })
+    else if (phase === 'result') revealBottom(panelRef.current)
+    panelRef.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
+  }, [phase])
+
   return (
     <div className="flex flex-col gap-3" data-question-id={q.id}>
       <ShotClock remaining={phase === 'reason' ? remainingAtDecision : remaining} running={running} board={board} />
-      <div>
+      <div ref={topRef}>
         <h1 className="text-lg leading-snug font-extrabold">{q.title}</h1>
         <p className="text-sm text-[var(--muted)]">状況：{q.situation}</p>
       </div>
-      <div className="flex flex-col gap-3 md:grid md:grid-cols-2 md:items-start">
-        <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3 [--court-h:28dvh] md:grid md:grid-cols-2 md:items-start md:[--court-h:34dvh]">
+        <div className="flex flex-col gap-2" ref={courtRef}>
           {q.court?.hud && <HudBar hud={q.court.hud} />}
           {q.court && <Court court={q.court} state={courtState} compact spots={spots} caption={phase === 'look' ? '見る場面' : '判断の場面'} />}
         </div>
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3" ref={panelRef}>
           {phase === 'look' && <Choices title="まず、何を見る？" prompt={look.prompt} q={q} stage={look} onPick={() => setPhase('decide')} />}
           {phase === 'decide' && <Choices title="この状況なら、どうする？" prompt={decide.prompt} q={q} stage={decide} letters={!!decide.spot} onPick={chooseDecision} />}
           {phase === 'reason' && <ReasonChoices stage={reason} q={q} selected={reasons} onChange={setReasons} onSubmit={submitReasons} remaining={remainingAtDecision} />}
@@ -158,6 +179,32 @@ function Play({ q, board, last, onDone, onNext }: { q: Question; board: Board; l
       </div>
     </div>
   )
+}
+
+// 時計の帯（画面上に固定）が止まった時の下端。帯がまだ固定されていない（ページの一番上）時も同じ値にする
+function clockBottom(): number {
+  const bar = document.querySelector<HTMLElement>('[role="timer"]')
+  if (!bar) return 0
+  return (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight
+}
+
+// 要素の上端を、時計の帯のすぐ下へ動かす。onlyIfHidden なら、上端が帯に隠れている時だけ動かす
+function revealBelowClock(el: HTMLElement | null, { onlyIfHidden = false } = {}) {
+  if (!el) return
+  const target = clockBottom() + 8
+  const top = el.getBoundingClientRect().top
+  if (onlyIfHidden && top >= target - 8) return
+  window.scrollBy({ top: top - target, behavior: 'instant' })
+}
+
+// 要素の下端が画面の下（スマホの下部メニューを除く）に隠れていたら、見える所まで送る。上端は帯の下より上へは送らない
+function revealBottom(el: HTMLElement | null) {
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  const tabs = [...document.querySelectorAll<HTMLElement>('nav')].find((n) => getComputedStyle(n).position === 'fixed' && n.offsetHeight > 0)
+  const limit = window.innerHeight - (tabs?.offsetHeight ?? 0) - 8
+  if (r.bottom <= limit) return
+  window.scrollBy({ top: Math.min(r.bottom - limit, r.top - (clockBottom() + 8)), behavior: 'instant' })
 }
 
 // 0.1秒ごとに残り時間を数える（running の間だけ。止めた後は値を保つ）
@@ -216,7 +263,9 @@ function Choices({ title, prompt, q, stage, letters, onPick }: { title: string; 
   const options = useMemo(() => seededShuffle<{ id: string; text: string }>(stage.options, optionSeed(q.id, stage.id)), [q.id, stage])
   return (
     <section aria-label={title} className="flex flex-col gap-2">
-      <h2 className="text-xl font-extrabold">{title}</h2>
+      <h2 className="text-xl font-extrabold" tabIndex={-1} data-autofocus>
+        {title}
+      </h2>
       <p className="text-base font-bold">{prompt}</p>
       <ul className="flex flex-col gap-2">
         {options.map((o) => (
@@ -224,7 +273,7 @@ function Choices({ title, prompt, q, stage, letters, onPick }: { title: string; 
             <button
               type="button"
               onClick={() => onPick(o.id)}
-              className="flex min-h-14 w-full items-center gap-3 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left text-base font-bold active:border-[var(--accent)] active:bg-[var(--accent-soft)]"
+              className="flex min-h-14 w-full items-center gap-3 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left text-base font-bold hover:bg-[var(--hover)] active:border-[var(--accent)] active:bg-[var(--accent-soft)]"
             >
               {letters && <span className="text-[var(--muted)]">{o.id}</span>}
               <span className="flex-1">{o.text}</span>
@@ -259,7 +308,9 @@ function ReasonChoices({
       <p className="rounded-xl bg-[var(--accent-soft)] px-3 py-2 text-sm font-bold" role="status">
         残り{Math.ceil(remaining)}秒で判断！{remaining >= FAST_BREAK_LINE ? '（速攻のチャンス）' : ''} 時計は止まりました。落ち着いて理由を選ぼう。
       </p>
-      <h2 className="text-xl font-extrabold">なぜ、そう判断した？</h2>
+      <h2 className="text-xl font-extrabold" tabIndex={-1} data-autofocus>
+        なぜ、そう判断した？
+      </h2>
       <p className="text-sm font-bold text-[var(--muted)]">
         {stage.max_select}つまで選べます（{selected.length}/{stage.max_select}）
       </p>
@@ -300,7 +351,7 @@ const KIND_TONE: Record<PlayKind, string> = {
 
 function PlayResult({ result, questionId, last, onNext }: { result: Result; questionId: string; last: boolean; onNext: () => void }) {
   return (
-    <section className={`rounded-2xl border-2 p-4 ${KIND_TONE[result.kind]}`} role="status" aria-label="この問題の結果" data-testid="play-result">
+    <section className={`rounded-2xl border-2 p-4 ${KIND_TONE[result.kind]}`} role="status" aria-label="この問題の結果" data-testid="play-result" tabIndex={-1} data-autofocus>
       <p className="text-2xl font-extrabold">+{result.points}点</p>
       <p className="text-base font-bold">{PLAY_LABELS[result.kind]}</p>
       {result.note && <p className="mt-1 text-sm">診断：{result.note}</p>}
@@ -323,6 +374,10 @@ function Summary({ runKey, questions, results, onAgain }: { runKey: number; ques
     if (!recorded.has(runKey)) recorded.set(runKey, recordChallenge(browserStorage(), score))
     return recorded.get(runKey)!
   })
+  // 最後の問題のスクロール位置が残ると得点が隠れるので、一番上から見せる
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
   const count = (k: PlayKind[]) => results.filter((r) => k.includes(r.kind)).length
   const title = (id: string) => questions.find((q) => q.id === id)?.title ?? id
   return (

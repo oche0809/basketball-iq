@@ -28,7 +28,7 @@ export function Court({ court, state, positions, ballHolder, caption, compact, s
       <svg
         viewBox={`-2 -2 ${W + 4} ${H + 4}`}
         className="mx-auto block h-auto rounded-xl bg-[var(--court)]"
-        style={{ width: compact ? `min(100%, calc(34dvh * ${(W + 4) / (H + 4)}))` : '100%' }}
+        style={{ width: compact ? `min(100%, calc(var(--court-h, 34dvh) * ${(W + 4) / (H + 4)}))` : '100%' }}
         role="img"
         aria-label={label}
       >

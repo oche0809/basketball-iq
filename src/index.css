@@ -43,6 +43,11 @@ body {
   }
 }
 
+/* 24秒チャレンジを解いている間は、スマホの下部メニューを隠して画面を広く使う（ChallengePage が body に印を付ける） */
+body[data-game-playing] .bottom-tabs {
+  display: none;
+}
+
 :focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 2px;

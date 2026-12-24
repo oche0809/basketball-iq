@@ -8,6 +8,7 @@ const SCREENS = [
   '#/map/OF-DRV-01',
   '#/my-iq',
   '#/coach',
+  '#/challenge',
   '#/play/set/SET-DRIVE-HELP',
   '#/play/q/DF-OFB-03-A',
   '#/play/assignment/set/SET-DRIVE-HELP',
@@ -26,6 +27,16 @@ test.describe('レスポンシブ：横スクロールなし・操作部品は�
         expect(await layoutProblems(page), `${width}px ${hash}`).toEqual([])
       }
     })
+
+  test('上部メニューの文字が折り返さない（Chromebook のタブレット表示など）', async ({ page }) => {
+    await openApp(page, '#/')
+    for (const width of [768, 820, 900, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      const heights = await page.getByRole('navigation', { name: 'メインメニュー' }).first().getByRole('link').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))
+      expect(heights.length, `${width}px`).toBe(5)
+      for (const h of heights) expect(h, `${width}px`).toBeLessThanOrEqual(48)
+    }
+  })
 
   test('375px：COACH の絞り込み・一覧・選択・URL表示', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 740 })
