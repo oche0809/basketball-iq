@@ -16,6 +16,7 @@ export type Frame = {
   moving: Record<string, { kind: MoveKind; from: Point; to: Point }>
   screening: string[] // スクリーンの構えで止まっている選手
   shooter: string | null // シュートのボールが飛んでいる間の打った選手
+  thrower: { id: string; aim: Point } | null // ボールが飛んでいる間の、投げた選手と向く先（パスは受け手、シュートはリング）
   ball: {
     pos: Point
     holder: string | null // 飛んでいる間と、シュート後は null
@@ -65,7 +66,7 @@ export function frameAt(court: Court, range: { from: number; to: number }, t: nu
   })
 
   if (u === 0) {
-    return { time, positions: start.positions, moving: {}, screening: [...screening], shooter: null, ball: held(start.ballHolder, start.positions) }
+    return { time, positions: start.positions, moving: {}, screening: [...screening], shooter: null, thrower: null, ball: held(start.ballHolder, start.positions) }
   }
 
   const actions = court.steps[i].actions
@@ -87,7 +88,7 @@ export function frameAt(court: Court, range: { from: number; to: number }, t: nu
     else if (a.type === 'screen') screening.add(id)
   }
 
-  const frame = { time, positions, moving, screening: [...screening], shooter: null }
+  const frame = { time, positions, moving, screening: [...screening], shooter: null, thrower: null }
   const throwStart = moveEnd < 1 ? moveEnd : 0
   if (!throws.length || u < throwStart) return { ...frame, ball: held(start.ballHolder, positions) }
 
@@ -99,7 +100,7 @@ export function frameAt(court: Court, range: { from: number; to: number }, t: nu
   const a = throws[k]
   const origin = positionsAt(begin)
   if (a.type === 'pass') {
-    return { ...frame, ball: { pos: lerp(origin[a.from], positions[a.to], p), holder: null, flight: { kind: 'pass', p } } }
+    return { ...frame, thrower: { id: a.from, aim: positions[a.to] }, ball: { pos: lerp(origin[a.from], positions[a.to], p), holder: null, flight: { kind: 'pass', p } } }
   }
-  return { ...frame, shooter: a.player, ball: { pos: lerp(origin[a.player], RIM, p), holder: null, flight: { kind: 'shot', p } } }
+  return { ...frame, shooter: a.player, thrower: { id: a.player, aim: { ...RIM } }, ball: { pos: lerp(origin[a.player], RIM, p), holder: null, flight: { kind: 'shot', p } } }
 }

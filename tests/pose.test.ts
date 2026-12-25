@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildContent } from '../src/content/load.ts'
 import { frameAt } from '../src/court/motion.ts'
+import { RIM } from '../src/court/geometry.ts'
 import { MIN_GAP, posesFor, toWorld } from '../src/court3d/pose.ts'
 import type { Court } from '../src/types/content.ts'
 import { readRawContent } from '../scripts/read-data.ts'
@@ -129,5 +130,36 @@ describe('人形どうしの重なり', () => {
             expect(near(list[i], list[j]), `${q.id} t=${t.toFixed(2)} ${list[i].id}/${list[j].id}`).toBeGreaterThanOrEqual(MIN_GAP - 0.05)
       }
     }
+  })
+})
+
+describe('投げた人の向き', () => {
+  const base = {
+    court: 'half' as const,
+    you: 'O1',
+    ball: 'O1',
+    players: [
+      { id: 'O1', label: '1', team: 'offense' as const, start: { x: 30, y: 60 } },
+      { id: 'O2', label: '2', team: 'offense' as const, start: { x: 80, y: 60 } },
+    ],
+  }
+  const faceAim = (c: Court, t: number, aim: { x: number; y: number }) => {
+    const f = frameAt(c, { from: 0, to: 1 }, t)
+    const me = toWorld(f.positions.O1)
+    const a = toWorld(aim)
+    const len = Math.hypot(a.x - me.x, a.z - me.z)
+    const p = posesFor(c, f).find((x) => x.id === 'O1')!
+    expect(Math.sin(p.face)).toBeCloseTo((a.x - me.x) / len)
+    expect(Math.cos(p.face)).toBeCloseTo((a.z - me.z) / len)
+  }
+
+  it('パスを出した人は、ボールが飛んでいる間ずっと受け手を向く（出した瞬間も）', () => {
+    const c: Court = { ...base, steps: [{ text: '', actions: [{ type: 'pass', from: 'O1', to: 'O2' }] }] }
+    for (const t of [0.01, 0.2, 0.5, 0.9]) faceAim(c, t, { x: 80, y: 60 })
+  })
+
+  it('シュートを打った人は、ボールが飛んでいる間ずっとリングを向く（打った瞬間も）', () => {
+    const c: Court = { ...base, steps: [{ text: '', actions: [{ type: 'shoot', player: 'O1' }] }] }
+    for (const t of [0.01, 0.2, 0.5, 0.9]) faceAim(c, t, RIM)
   })
 })

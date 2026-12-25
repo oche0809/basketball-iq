@@ -66,7 +66,9 @@ export function posesFor(court: Court, frame: Frame): PlayerPose[] {
     // 攻撃は、動いている間は進む方向を向く。止まったら、ボールを持つ人はリング、ほかはボールを向く。
     // 守備は動いていても止まっていても、胸をボールに向け続ける（横すべり・後ろ下がり）
     const m = p.team === 'defense' ? undefined : frame.moving[p.id]
-    const look = m ? { x: at.x + toWorld(m.to).x - toWorld(m.from).x, z: at.z + toWorld(m.to).z - toWorld(m.from).z } : holds ? rim : ball
+    // 投げた直後はボールが自分の位置にあって向きが決まらないので、飛んでいる間は向く先（受け手・リング）を向き続ける
+    const aim = p.team === 'offense' && frame.thrower?.id === p.id ? toWorld(frame.thrower.aim) : null
+    const look = aim ? aim : m ? { x: at.x + toWorld(m.to).x - toWorld(m.from).x, z: at.z + toWorld(m.to).z - toWorld(m.from).z } : holds ? rim : ball
     const stance: Stance = holds ? 'hold' : frame.screening.includes(p.id) ? 'screen' : p.team === 'defense' ? 'guard' : 'ready'
     return {
       id: p.id,
