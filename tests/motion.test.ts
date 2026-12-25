@@ -86,9 +86,24 @@ describe('frameAt（途中の位置）', () => {
 
   it('パスは、出した所から受け手の今の位置へ飛ぶ', () => {
     const ct = court({ text: '', actions: [{ type: 'pass', from: 'O1', to: 'O2' }] })
-    const f = frameAt(ct, whole(ct), 0.5)
-    expect(f.ball).toEqual({ pos: { x: 50, y: 60 }, holder: null, flight: { kind: 'pass', p: 0.5 } })
+    // 最初の 0.15 は構え（ボールを持ったまま）。残りの半分の 0.575 で、ちょうど真ん中
+    const f = frameAt(ct, whole(ct), 0.575)
+    expect(f.ball.pos.x).toBeCloseTo(50)
+    expect(f.ball.pos.y).toBeCloseTo(60)
+    expect(f.ball.holder).toBeNull()
+    expect(f.ball.flight?.kind).toBe('pass')
+    expect(f.ball.flight?.p).toBeCloseTo(0.5)
     expect(frameAt(ct, whole(ct), 1).ball).toEqual({ pos: { x: 80, y: 60 }, holder: 'O2', flight: null })
+  })
+
+  it('パスの最初は、ボールを持ったまま受け手を向いて構える。止まった場面には出ない', () => {
+    const ct = court({ text: '', actions: [{ type: 'pass', from: 'O1', to: 'O2' }] })
+    const f = frameAt(ct, whole(ct), 0.1)
+    expect(f.ball.holder).toBe('O1')
+    expect(f.ball.flight).toBeNull()
+    expect(f.thrower).toEqual({ id: 'O1', aim: { x: 80, y: 60 } })
+    // パスが始まる前の止まった場面では、先のパスの向きは見せない
+    expect(frameAt(ct, whole(ct), 0).thrower).toBeNull()
   })
 
   it('ドリブルしてからパスする', () => {
@@ -116,8 +131,9 @@ describe('frameAt（途中の位置）', () => {
       ],
     })
     expect(frameAt(ct, whole(ct), 0.25).ball.flight?.kind).toBe('pass')
-    const f = frameAt(ct, whole(ct), 0.75)
-    expect(f.ball.flight).toEqual({ kind: 'shot', p: 0.5 })
+    const f = frameAt(ct, whole(ct), 0.7875) // 構え 0.15 のあと、パスとシュートで残りを半分ずつ
+    expect(f.ball.flight?.kind).toBe('shot')
+    expect(f.ball.flight?.p).toBeCloseTo(0.5)
     expect(f.shooter).toBe('O2')
     expect(frameAt(ct, whole(ct), 1).ball).toEqual({ pos: RIM, holder: null, flight: null })
   })

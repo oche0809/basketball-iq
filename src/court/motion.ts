@@ -26,6 +26,8 @@ export type Frame = {
 
 // ドリブルしてから投げるステップで、ドリブルに使う割合
 const DRIBBLE_SHARE = 0.55
+// ドリブルなしのパスで、放つ前に受け手を向いて構える割合
+const WINDUP = 0.15
 const EPS = 1e-9
 
 const isMove = (a: CourtAction): a is MoveAction => a.type === 'move' || a.type === 'cut' || a.type === 'dribble' || a.type === 'screen'
@@ -89,8 +91,14 @@ export function frameAt(court: Court, range: { from: number; to: number }, t: nu
   }
 
   const frame = { time, positions, moving, screening: [...screening], shooter: null, thrower: null }
-  const throwStart = moveEnd < 1 ? moveEnd : 0
-  if (!throws.length || u < throwStart) return { ...frame, ball: held(start.ballHolder, positions) }
+  // ドリブルなしのパスは、最初の WINDUP の間は受け手を向いて構えてから放つ（再生中だけ。止まった場面では先の動きは見せない）
+  const windup = moveEnd === 1 && throws[0]?.type === 'pass' ? WINDUP : 0
+  const throwStart = moveEnd < 1 ? moveEnd : windup
+  if (!throws.length || u < throwStart) {
+    const a0 = throws[0]
+    const thrower = windup && a0.type === 'pass' ? { id: a0.from, aim: positions[a0.to] } : null
+    return { ...frame, thrower, ball: held(start.ballHolder, positions) }
+  }
 
   // 投げる動作が2つ（パス→シュート）なら、残りの時間を順番に分ける
   const len = (1 - throwStart) / throws.length

@@ -158,6 +158,17 @@ describe('投げた人の向き', () => {
     for (const t of [0.01, 0.2, 0.5, 0.9]) faceAim(c, t, { x: 80, y: 60 })
   })
 
+  it('パスを出す前の構えの間も、ボールを持つ人は受け手を向く（リングではなく）', () => {
+    const c: Court = { ...base, steps: [{ text: '', actions: [{ type: 'pass', from: 'O1', to: 'O2' }] }] }
+    const f = frameAt(c, { from: 0, to: 1 }, 0.1)
+    expect(f.ball.holder).toBe('O1')
+    faceAim(c, 0.1, { x: 80, y: 60 })
+    // 止まった場面では、先のパスの向きは見せない（ボールを持つ人はリングを向く）
+    const still = posesFor(c, frameAt(c, { from: 0, to: 1 }, 0)).find((x) => x.id === 'O1')!
+    expect(still.stance).toBe('hold')
+    expect(Math.sin(still.face)).toBeGreaterThan(0)
+  })
+
   it('シュートを打った人は、ボールが飛んでいる間ずっとリングを向く（打った瞬間も）', () => {
     const c: Court = { ...base, steps: [{ text: '', actions: [{ type: 'shoot', player: 'O1' }] }] }
     for (const t of [0.01, 0.2, 0.5, 0.9]) faceAim(c, t, RIM)
